@@ -1,0 +1,8 @@
+{
+  "title": "sc-agent-protocols: single-cell analysis protocols for AI agents",
+  "description": "Single-cell analysis protocols written to be run by AI agents in more than one toolkit, in the format of waldronlab/agent-protocol-standard.",
+  "upload_type": "other",
+  "creators": [{"name": "Waldron, Levi"}],
+  "license": "cc-by-4.0",
+  "keywords": ["single-cell RNA-seq", "protocols", "AI agents"]
+}
