@@ -1,16 +1,15 @@
 ---
 name: scrna-core
 description: The core single-cell RNA-seq workflow from a count matrix to clusters and markers, written for ports to several toolkits.
-version: 0.3.0
+version: 0.3.1
 authors:
   - name: Levi Waldron
 date: 2026-12-06
 status: draft
 type: atomic
-# First definition. The standard asks for this protocol's own DOI here, which this repository does
-# not have yet: a Zenodo DOI from a GitHub release will be written to collection_doi and here. Until
-# then this line fails the standard's validator.
-protocol_citation: "none yet: first definition, awaiting a Zenodo DOI"
+# First definition: the citation is this repository's own DOI, the Zenodo concept DOI for all releases.
+protocol_citation: "10.5281/zenodo.24892413"
+collection_doi: "10.5281/zenodo.24892413"
 key_packages: [scrapper, scran, scuttle, scater, bluster, Seurat, scanpy]
 category: single-cell
 tags: [scrna-seq, clustering, marker-genes, cross-toolkit]
@@ -196,6 +195,14 @@ agreement with any reference.
   optional presto package took minutes on a few hundred cells.
 
 ## History & Reviews
+
+### Version 0.3.1 (2026-12-06)
+
+#### Changes
+- Cites this repository's Zenodo DOI, 10.5281/zenodo.24892413, as a first definition.
+
+#### Reviews
+*No reviews yet.*
 
 ### Version 0.3.0 (2026-12-06)
 
