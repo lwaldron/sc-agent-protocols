@@ -1,10 +1,10 @@
 ---
 name: scrna-core
 description: The core single-cell RNA-seq workflow from a count matrix to clusters and markers, written for ports to several toolkits.
-version: 0.3.1
+version: 0.4.0
 authors:
   - name: Levi Waldron
-date: 2026-12-06
+date: 2026-12-23
 status: draft
 type: atomic
 # First definition: the citation is this repository's own DOI, the Zenodo concept DOI for all releases.
@@ -25,17 +25,20 @@ says so in a `**Fixes:**` line. A port is one implementation of the protocol in 
 
 ## Materials
 
-- **Input data:**
-  - `/inputs/counts.h5`: a 10x HDF5 file (version 3) of counts with feature ids and barcodes. Counts
-    must be non-negative. They should be integers; if they are not, warn and go on.
+- **Input data**, given by whoever runs the protocol, who also names the directory for the results:
+  - `counts`: a 10x HDF5 file (version 3) of counts with feature ids and barcodes. Counts must be
+    non-negative; if any is negative, refuse (step 8). They should be integers; if they are not, warn
+    and go on.
   - There is no annotation of genes or cells. The executor is not told what the dataset is.
-- **Parameters**, all read from `/inputs/params.yaml`:
+- **Parameters**, given by name with the input:
   - `seed`: the random seed, an integer. Every step of the toolkit that takes a seed must be given it.
   - `threads`: the number of threads the toolkit may use, default `4`.
   - `resolution_grid`: the resolutions at which the graph is clustered again in step 6; must be used
     as given.
   - `n_clusters_grid`: used in place of `resolution_grid` by a clustering method that takes the number
     of clusters and has no resolution.
+  - `n_pcs_written`: the number of components written to `pca.csv` and `pca_loadings.csv`, default
+    `50`. It does not change how many are passed on to step 5.
   - `markers_top_n`: the number of rows per group written to `markers.csv`, default `200`.
   - The number of cell types or classes is not a parameter and must not be set from anywhere.
 - **Software & Repositories:**
@@ -51,8 +54,8 @@ says so in a `**Fixes:**` line. A port is one implementation of the protocol in 
 ## Steps
 
 A port is one script per toolkit, run unchanged on every dataset. It must not hold gene names,
-dataset names or constants chosen for a dataset, must not read anything but `/inputs`, and must
-not compute a measure of agreement with any reference.
+dataset names or constants chosen for a dataset, must not read anything but the inputs it is given,
+and must not compute a measure of agreement with any reference.
 
 Every step carries a `**Fixes:**` line and a `**Reference implementation:**` line, in the form
 proposed in waldronlab/agent-protocol-standard issue 79. The `**Fixes:**` line says what any
@@ -110,7 +113,10 @@ on, and whether genes are scaled first are the implementation's own choices.
 - Seurat: `ScaleData()` and `RunPCA()`; the components passed on are the `dims` of `FindNeighbors()`.
 - scanpy: `sc.pp.pca()`.
 
-Seed the method with `seed`. Report the components that are passed on to step 5, and their loadings.
+Seed the method with `seed`. Report the components and their loadings, the ones passed on to step 5
+first, and how many are passed on. If the implementation computes fewer than `n_pcs_written`, take the
+remaining ones, as far as the numbers of cells and genes allow, from a second PCA of the same values
+and genes, use them for nothing else, and record that as a departure.
 
 ### Step 5: Neighbour graph
 
@@ -162,26 +168,47 @@ Report the top `markers_top_n` genes per cluster in that order.
 **Fixes:** algorithm. The files and columns below are fixed for every implementation, so that the
 results of different toolkits can be compared.
 
-Write to `/out/`. Tables are CSV with a header; cells are identified by barcode and features by the
-id in `counts.h5`. A file is omitted when the toolkit does not produce it. Compute no measure of
-agreement with any reference.
+Write `result.yaml` and the tables to the directory for the results. Cells are identified by barcode
+and features by the id in `counts`. Compute no measure of agreement with any reference.
+
+`result.yaml` holds the keys below; a refused run holds the first two only:
+
+- `outcome`: `completed`, or `refused` when any count is negative. A run that stops on an error
+  writes no `result.yaml`.
+- `observation`: one sentence saying what was found, or why the run was refused.
+- `warnings`: a list, empty if there are none.
+- `n_cells_in`, `n_cells_kept`, `n_features_kept`, `n_hvg` and `n_clusters`, as integers.
+- `grid_parameter`: `resolution` or `n_clusters`.
+- `n_pcs_computed`, the number the implementation computes for its own use, and `n_pcs_used`, the
+  number passed on to step 5.
+- `software`: a mapping of the toolkit and the packages it used to their versions.
+- `departures`: a list of the departures from this protocol, empty if there are none.
+- One key per table, named after the file without `.csv`, as in `cells: {path: cells.csv}`.
+
+The tables are CSV files, under these rules:
+
+- The header is exactly the columns listed below, in that order, with no others.
+- A missing value is an empty cell, never `NA`, `NaN` or another word.
+- When the toolkit cannot produce a table, omit the file and its key in `result.yaml`, and say so in
+  `departures`. Do not write an empty table in its place.
 
 | File | Columns | Note |
 |---|---|---|
-| `result.yaml` | `outcome` (`completed`, `refused` or `failed`), `observation`, `warnings`, then `n_cells_in`, `n_cells_kept`, `n_features_kept`, `n_hvg`, `n_clusters`, `grid_parameter` (`resolution` or `n_clusters`), `n_pcs_computed`, `n_pcs_used` | |
-| `cells.csv` | `cell`, `qc_pass`, `size_factor`, `cluster` | One row per input cell, including cells that failed step 1. `cluster` is the clustering at the defaults. |
+| `cells.csv` | `cell`, `qc_pass`, `size_factor`, `cluster` | One row per input cell, including cells that failed step 1, whose `size_factor` and `cluster` are empty. `cluster` is the clustering at the defaults. |
 | `clusters_grid.csv` | `cell`, then one column per grid value, named by the value | Kept cells only |
-| `features.csv` | `feature`, `mean`, `variance`, `hvg`, `hvg_rank` | Mean and variance of the normalized values, on the scale used for feature selection |
-| `pca.csv` | `cell`, `PC1`... | The components passed to step 5; kept cells only |
-| `pca_loadings.csv` | `feature`, `PC1`... | The selected genes |
+| `features.csv` | `feature`, `mean`, `variance`, `hvg`, `hvg_rank` | One row per input feature. Mean and variance over the kept cells of the values that feature selection works on, on its own scale: normalized values, or counts where the toolkit selects on counts, as Seurat does. Both are empty for a feature that was not kept. `hvg_rank` is empty for a feature that was not selected. |
+| `pca.csv` | `cell`, `PC1`... | Kept cells only. The first `n_pcs_used` columns are the components passed on to step 5; `n_pcs_written` columns in all, or `n_pcs_used` if that is larger, or fewer only where the numbers of cells and genes do not allow that many (step 4) |
+| `pca_loadings.csv` | `feature`, `PC1`... | The selected genes; the same components as `pca.csv` |
 | `neighbors.csv` | `cell`, `rank`, `neighbor` | The neighbours behind the graph that was clustered |
 | `markers.csv` | `group`, `feature`, `rank`, `effect`, `effect_name`, `p_value` | `p_value` empty where the toolkit has none |
-| `run.yaml` | toolkit, package versions, BLAS and LAPACK paths, threads, seed, seconds per step, departures from the protocol | |
+
+The graph kept in step 6 is saved in the same directory, in the toolkit's own format. Other files, such
+as timings, may be written too. None of these is part of the result.
 
 ## Notes
 
-- How each port carries out a step, and any departure, is recorded in the `departures` field of
-  `run.yaml`. Known ones:
+- How each port carries out a step, and any departure, is recorded in `departures` in
+  `result.yaml`. Known ones:
   - Seurat and scanpy have no default cell filter, so step 1 keeps every cell there. The thresholds
     in their tutorials were chosen by eye for one dataset.
   - The classic port's quality control has no mitochondrial or spike-in term, since the inputs carry
@@ -191,10 +218,35 @@ agreement with any reference.
   - scrapper has no reader for 10x files; the matrix is read for it with `HDF5Array::TENxMatrix()`.
   - scrapper's `analyze.se()` does not return its graph; the port rebuilds it with the same call
     and records a departure if the rebuilt graph does not reproduce the default clustering.
+  - scrapper computes fewer components than the default `n_pcs_written`; the rest of `pca.csv` comes
+    from a second PCA.
 - Runs take seconds to minutes with 4 cores and under 16 GB. Marker detection in Seurat without the
   optional presto package took minutes on a few hundred cells.
 
 ## History & Reviews
+
+### Version 0.4.0 (2026-12-23)
+
+#### Changes
+- The results follow the result contract of the agent protocol standard. What each analysis step
+  passes on to the next is unchanged.
+- The input, the parameters and the directory for the results are given by whoever runs the protocol,
+  in place of the fixed paths `/inputs` and `/out`.
+- `outcome` is `completed` or `refused`: a negative count is refused. `failed` is removed, and a run
+  that stops on an error writes no `result.yaml`.
+- `result.yaml` names each table. The protocol's own `run.yaml` is removed: package versions and
+  departures move to `software` and `departures` in `result.yaml`; the seed, threads, timings and
+  libraries belong to the record of the run.
+- Step 8 says what a table holds where there is no value (an empty cell), that its header is exactly
+  the columns listed, and what to do when a toolkit cannot produce a table.
+- `pca.csv` and `pca_loadings.csv` hold `n_pcs_written` components, 50 by default, those passed on
+  first. They held only the ones passed on. An implementation that computes fewer adds the rest from
+  a second PCA (step 4).
+- Step 8 says that the mean and variance in `features.csv` are of counts where the toolkit selects
+  features on counts.
+
+#### Reviews
+*No reviews yet.*
 
 ### Version 0.3.1 (2026-12-06)
 
