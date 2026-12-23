@@ -115,8 +115,8 @@ on, and whether genes are scaled first are the implementation's own choices.
 
 Seed the method with `seed`. Report the components and their loadings, the ones passed on to step 5
 first, and how many are passed on. If the implementation computes fewer than `n_pcs_written`, take the
-remaining ones from a second PCA of the same values and genes, use them for nothing else, and record
-that as a departure.
+remaining ones, as far as the numbers of cells and genes allow, from a second PCA of the same values
+and genes, use them for nothing else, and record that as a departure.
 
 ### Step 5: Neighbour graph
 
@@ -171,11 +171,12 @@ results of different toolkits can be compared.
 Write `result.yaml` and the tables to the directory for the results. Cells are identified by barcode
 and features by the id in `counts`. Compute no measure of agreement with any reference.
 
-`result.yaml` holds:
+`result.yaml` holds the keys below; a refused run holds the first two only:
 
-- `outcome`: `completed`, or `refused` when any count is negative. A refused run says why in
-  `observation` and reports no other output. A run that stops on an error writes no `result.yaml`.
-- `observation`, one sentence saying what was found, and `warnings`, a list.
+- `outcome`: `completed`, or `refused` when any count is negative. A run that stops on an error
+  writes no `result.yaml`.
+- `observation`: one sentence saying what was found, or why the run was refused.
+- `warnings`: a list, empty if there are none.
 - `n_cells_in`, `n_cells_kept`, `n_features_kept`, `n_hvg` and `n_clusters`, as integers.
 - `grid_parameter`: `resolution` or `n_clusters`.
 - `n_pcs_computed`, the number the implementation computes for its own use, and `n_pcs_used`, the
@@ -196,7 +197,7 @@ The tables are CSV files, under these rules:
 | `cells.csv` | `cell`, `qc_pass`, `size_factor`, `cluster` | One row per input cell, including cells that failed step 1, whose `size_factor` and `cluster` are empty. `cluster` is the clustering at the defaults. |
 | `clusters_grid.csv` | `cell`, then one column per grid value, named by the value | Kept cells only |
 | `features.csv` | `feature`, `mean`, `variance`, `hvg`, `hvg_rank` | One row per input feature. Mean and variance over the kept cells of the values that feature selection works on, on its own scale: normalized values, or counts where the toolkit selects on counts, as Seurat does. Both are empty for a feature that was not kept. `hvg_rank` is empty for a feature that was not selected. |
-| `pca.csv` | `cell`, `PC1`... | Kept cells only. The first `n_pcs_used` columns are the components passed on to step 5; `n_pcs_written` columns in all, or `n_pcs_used` if that is larger, or as many as can be computed if that is fewer |
+| `pca.csv` | `cell`, `PC1`... | Kept cells only. The first `n_pcs_used` columns are the components passed on to step 5; `n_pcs_written` columns in all, or `n_pcs_used` if that is larger, or fewer only where the numbers of cells and genes do not allow that many (step 4) |
 | `pca_loadings.csv` | `feature`, `PC1`... | The selected genes; the same components as `pca.csv` |
 | `neighbors.csv` | `cell`, `rank`, `neighbor` | The neighbours behind the graph that was clustered |
 | `markers.csv` | `group`, `feature`, `rank`, `effect`, `effect_name`, `p_value` | `p_value` empty where the toolkit has none |
