@@ -1,14 +1,14 @@
 spec_version: 0.2.0
 repository: lwaldron/sc-agent-protocols
-generated_at: '2026-12-23T19:50:38Z'
+generated_at: '2026-12-24T21:19:38Z'
 protocols:
 - name: scrna-core
   description: The core single-cell RNA-seq workflow from a count matrix to clusters
     and markers, written for ports to several toolkits.
-  version: 0.4.0
+  version: 0.4.1
   authors:
   - name: Levi Waldron
-  date: '2026-12-23'
+  date: '2026-12-24'
   status: draft
   type: atomic
   protocol_citation: 10.5281/zenodo.24892413
